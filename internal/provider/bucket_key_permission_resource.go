@@ -13,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -74,9 +73,6 @@ func (r *BucketKeyPermissionResource) Schema(ctx context.Context, req resource.S
 			"permissions": schema.SingleNestedAttribute{
 				MarkdownDescription: "Permissions for the access key.",
 				Required:            true,
-				PlanModifiers: []planmodifier.Object{
-					objectplanmodifier.UseStateForUnknown(),
-				},
 				Attributes: map[string]schema.Attribute{
 					"owner": schema.BoolAttribute{Required: true},
 					"read":  schema.BoolAttribute{Required: true},
@@ -227,38 +223,51 @@ func (r *BucketKeyPermissionResource) ImportState(ctx context.Context, req resou
 }
 
 func (r *BucketKeyPermissionResource) applyBucketPermissions(ctx context.Context, bucketID, accessKeyID string, perms BucketPermissionsModel) error {
-	allow := map[string]bool{}
-	deny := map[string]bool{}
+	t := true
+
+	allowPerm := client.BucketKeyPerm{}
+	denyPerm := client.BucketKeyPerm{}
+	hasAllow := false
+	hasDeny := false
 
 	if perms.Owner.ValueBool() {
-		allow["owner"] = true
+		allowPerm.Owner = &t
+		hasAllow = true
 	} else {
-		deny["owner"] = true
+		denyPerm.Owner = &t
+		hasDeny = true
 	}
 	if perms.Read.ValueBool() {
-		allow["read"] = true
+		allowPerm.Read = &t
+		hasAllow = true
 	} else {
-		deny["read"] = true
+		denyPerm.Read = &t
+		hasDeny = true
 	}
 	if perms.Write.ValueBool() {
-		allow["write"] = true
+		allowPerm.Write = &t
+		hasAllow = true
 	} else {
-		deny["write"] = true
+		denyPerm.Write = &t
+		hasDeny = true
 	}
 
-	payload := map[string]any{
-		"bucketId":    bucketID,
-		"accessKeyId": accessKeyID,
-	}
-
-	if len(allow) > 0 {
-		payload["permissions"] = allow
+	if hasAllow {
+		payload := client.BucketKeyPermRequest{
+			BucketID:    bucketID,
+			AccessKeyID: accessKeyID,
+			Permissions: allowPerm,
+		}
 		if _, err := r.client.AllowBucketKey(ctx, payload); err != nil {
 			return err
 		}
 	}
-	if len(deny) > 0 {
-		payload["permissions"] = deny
+	if hasDeny {
+		payload := client.BucketKeyPermRequest{
+			BucketID:    bucketID,
+			AccessKeyID: accessKeyID,
+			Permissions: denyPerm,
+		}
 		if _, err := r.client.DenyBucketKey(ctx, payload); err != nil {
 			return err
 		}

@@ -7,8 +7,11 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/eyebrowkang/terraform-provider-garage/internal/client"
@@ -55,6 +58,13 @@ func (d *BucketDataSource) Schema(ctx context.Context, req datasource.SchemaRequ
 			"bucket_id": schema.StringAttribute{
 				MarkdownDescription: "Bucket ID to look up.",
 				Optional:            true,
+				Validators: []validator.String{
+					stringvalidator.AtLeastOneOf(
+						path.MatchRoot("bucket_id"),
+						path.MatchRoot("global_alias"),
+						path.MatchRoot("search"),
+					),
+				},
 			},
 			"global_alias": schema.StringAttribute{
 				MarkdownDescription: "Global alias to look up.",

@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 const (
@@ -60,7 +62,10 @@ func New(cfg Config) (*Client, error) {
 	}
 	transport := baseTransport.Clone()
 	if cfg.Insecure {
-		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+		if transport.TLSClientConfig == nil {
+			transport.TLSClientConfig = &tls.Config{}
+		}
+		transport.TLSClientConfig.InsecureSkipVerify = true
 	}
 
 	httpClient := &http.Client{
@@ -98,7 +103,7 @@ func (c *Client) GetKeyInfo(ctx context.Context, id string, search string, showS
 	return &resp, nil
 }
 
-func (c *Client) CreateKey(ctx context.Context, payload map[string]any) (*KeyInfo, error) {
+func (c *Client) CreateKey(ctx context.Context, payload CreateKeyRequest) (*KeyInfo, error) {
 	var resp KeyInfo
 	if err := c.doJSON(ctx, http.MethodPost, "/v2/CreateKey", nil, payload, &resp); err != nil {
 		return nil, err
@@ -106,7 +111,7 @@ func (c *Client) CreateKey(ctx context.Context, payload map[string]any) (*KeyInf
 	return &resp, nil
 }
 
-func (c *Client) UpdateKey(ctx context.Context, id string, payload map[string]any) (*KeyInfo, error) {
+func (c *Client) UpdateKey(ctx context.Context, id string, payload UpdateKeyRequest) (*KeyInfo, error) {
 	query := url.Values{}
 	query.Set("id", id)
 
@@ -123,7 +128,7 @@ func (c *Client) DeleteKey(ctx context.Context, id string) error {
 	return c.doJSON(ctx, http.MethodPost, "/v2/DeleteKey", query, nil, nil)
 }
 
-func (c *Client) CreateBucket(ctx context.Context, payload map[string]any) (*BucketInfo, error) {
+func (c *Client) CreateBucket(ctx context.Context, payload CreateBucketRequest) (*BucketInfo, error) {
 	var resp BucketInfo
 	if err := c.doJSON(ctx, http.MethodPost, "/v2/CreateBucket", nil, payload, &resp); err != nil {
 		return nil, err
@@ -131,7 +136,7 @@ func (c *Client) CreateBucket(ctx context.Context, payload map[string]any) (*Buc
 	return &resp, nil
 }
 
-func (c *Client) UpdateBucket(ctx context.Context, id string, payload map[string]any) (*BucketInfo, error) {
+func (c *Client) UpdateBucket(ctx context.Context, id string, payload UpdateBucketRequest) (*BucketInfo, error) {
 	query := url.Values{}
 	query.Set("id", id)
 
@@ -167,7 +172,7 @@ func (c *Client) GetBucketInfo(ctx context.Context, id string, globalAlias strin
 	return &resp, nil
 }
 
-func (c *Client) AddBucketAlias(ctx context.Context, payload map[string]any) (*BucketInfo, error) {
+func (c *Client) AddBucketAlias(ctx context.Context, payload any) (*BucketInfo, error) {
 	var resp BucketInfo
 	if err := c.doJSON(ctx, http.MethodPost, "/v2/AddBucketAlias", nil, payload, &resp); err != nil {
 		return nil, err
@@ -175,7 +180,7 @@ func (c *Client) AddBucketAlias(ctx context.Context, payload map[string]any) (*B
 	return &resp, nil
 }
 
-func (c *Client) RemoveBucketAlias(ctx context.Context, payload map[string]any) (*BucketInfo, error) {
+func (c *Client) RemoveBucketAlias(ctx context.Context, payload any) (*BucketInfo, error) {
 	var resp BucketInfo
 	if err := c.doJSON(ctx, http.MethodPost, "/v2/RemoveBucketAlias", nil, payload, &resp); err != nil {
 		return nil, err
@@ -183,7 +188,7 @@ func (c *Client) RemoveBucketAlias(ctx context.Context, payload map[string]any) 
 	return &resp, nil
 }
 
-func (c *Client) AllowBucketKey(ctx context.Context, payload map[string]any) (*BucketInfo, error) {
+func (c *Client) AllowBucketKey(ctx context.Context, payload BucketKeyPermRequest) (*BucketInfo, error) {
 	var resp BucketInfo
 	if err := c.doJSON(ctx, http.MethodPost, "/v2/AllowBucketKey", nil, payload, &resp); err != nil {
 		return nil, err
@@ -191,7 +196,7 @@ func (c *Client) AllowBucketKey(ctx context.Context, payload map[string]any) (*B
 	return &resp, nil
 }
 
-func (c *Client) DenyBucketKey(ctx context.Context, payload map[string]any) (*BucketInfo, error) {
+func (c *Client) DenyBucketKey(ctx context.Context, payload BucketKeyPermRequest) (*BucketInfo, error) {
 	var resp BucketInfo
 	if err := c.doJSON(ctx, http.MethodPost, "/v2/DenyBucketKey", nil, payload, &resp); err != nil {
 		return nil, err
@@ -201,6 +206,11 @@ func (c *Client) DenyBucketKey(ctx context.Context, payload map[string]any) (*Bu
 
 func (c *Client) doJSON(ctx context.Context, method string, path string, query url.Values, body any, out any) error {
 	endpoint := c.buildURL(path, query)
+
+	tflog.Debug(ctx, "garage API request", map[string]any{
+		"method":   method,
+		"endpoint": endpoint,
+	})
 
 	var bodyReader io.Reader
 	if body != nil {
@@ -231,9 +241,15 @@ func (c *Client) doJSON(ctx context.Context, method string, path string, query u
 	}
 	defer response.Body.Close()
 
+	tflog.Debug(ctx, "garage API response", map[string]any{
+		"method":      method,
+		"endpoint":    endpoint,
+		"status_code": response.StatusCode,
+	})
+
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		bodyText := readErrorBody(response.Body)
-		return &APIError{StatusCode: response.StatusCode, Body: bodyText}
+		return &APIError{Method: method, Path: path, StatusCode: response.StatusCode, Body: bodyText}
 	}
 
 	if out == nil {

@@ -7,8 +7,11 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/eyebrowkang/terraform-provider-garage/internal/client"
@@ -56,6 +59,12 @@ func (d *AccessKeyDataSource) Schema(ctx context.Context, req datasource.SchemaR
 			"access_key_id": schema.StringAttribute{
 				MarkdownDescription: "Access key ID to look up.",
 				Optional:            true,
+				Validators: []validator.String{
+					stringvalidator.AtLeastOneOf(
+						path.MatchRoot("access_key_id"),
+						path.MatchRoot("search"),
+					),
+				},
 			},
 			"search": schema.StringAttribute{
 				MarkdownDescription: "Search string for access key ID or name.",

@@ -76,7 +76,7 @@ func (p *GarageProvider) Configure(ctx context.Context, req provider.ConfigureRe
 
 	endpoint := strings.TrimSpace(envOrValue(data.Endpoint, "GARAGE_ENDPOINT"))
 	token := strings.TrimSpace(envOrValue(data.Token, "GARAGE_TOKEN"))
-	insecure := boolEnvOrValue(data.Insecure, "GARAGE_INSECURE")
+	insecure := boolEnvOrValue(data.Insecure, "GARAGE_INSECURE", resp)
 	timeout := durationEnvOrValue(data.Timeout, "GARAGE_TIMEOUT", resp)
 	if resp.Diagnostics.HasError() {
 		return
@@ -138,7 +138,7 @@ func envOrValue(value types.String, envKey string) string {
 	return os.Getenv(envKey)
 }
 
-func boolEnvOrValue(value types.Bool, envKey string) bool {
+func boolEnvOrValue(value types.Bool, envKey string, resp *provider.ConfigureResponse) bool {
 	if !value.IsNull() && !value.IsUnknown() {
 		return value.ValueBool()
 	}
@@ -148,6 +148,7 @@ func boolEnvOrValue(value types.Bool, envKey string) bool {
 	}
 	parsed, err := strconv.ParseBool(env)
 	if err != nil {
+		resp.Diagnostics.AddError("Invalid boolean", fmt.Sprintf("%s must be a valid boolean: %s", envKey, err))
 		return false
 	}
 	return parsed

@@ -1,11 +1,43 @@
 # Terraform Provider Garage
 
-Terraform provider for the Garage admin API (buckets, access keys, aliases, and permissions).
+Terraform provider for managing [Garage](https://garagehq.deuxfleurs.fr/) resources via the admin API. Garage is an open-source, self-hosted, S3-compatible distributed object storage service designed for self-hosting.
+
+## Resources
+
+- `garage_access_key` - Manages access keys
+- `garage_bucket` - Manages buckets
+- `garage_bucket_alias` - Manages bucket aliases (global or local)
+- `garage_bucket_key_permission` - Manages access key permissions on buckets
+
+## Data Sources
+
+- `garage_access_key` - Fetches access key information
+- `garage_bucket` - Fetches bucket information
 
 ## Requirements
 
 - [Terraform](https://developer.hashicorp.com/terraform/downloads) >= 1.0
-- [Go](https://golang.org/doc/install) >= 1.24
+- [Go](https://golang.org/doc/install) >= 1.25
+
+## Configuration
+
+The provider can be configured via HCL attributes or environment variables:
+
+| Attribute  | Environment Variable | Description                           | Required |
+|------------|---------------------|---------------------------------------|----------|
+| `endpoint` | `GARAGE_ENDPOINT`   | Garage admin API endpoint             | Yes      |
+| `token`    | `GARAGE_TOKEN`      | Garage admin API token                | Yes      |
+| `insecure` | `GARAGE_INSECURE`   | Skip TLS verification                 | No       |
+| `timeout`  | `GARAGE_TIMEOUT`    | HTTP client timeout (e.g. `30s`)      | No       |
+
+### Example
+
+```hcl
+provider "garage" {
+  endpoint = "https://garage.example.com"
+  token    = var.garage_admin_token
+}
+```
 
 ## Building The Provider
 
@@ -31,15 +63,6 @@ go mod tidy
 
 Then commit the changes to `go.mod` and `go.sum`.
 
-## Using the provider
-
-```hcl
-provider "garage" {
-  endpoint = "https://garage.example.com"
-  token    = var.garage_admin_token
-}
-```
-
 ## Developing the Provider
 
 If you wish to work on the provider, you'll first need [Go](http://www.golang.org) installed on your machine (see [Requirements](#requirements) above).
@@ -50,8 +73,10 @@ To generate or update documentation, run `make generate`.
 
 In order to run the full suite of Acceptance tests, run `make testacc`.
 
-*Note:* Acceptance tests create real resources, and often cost money to run.
+*Note:* Acceptance tests create real resources and require a running Garage instance.
 
 ```shell
+export GARAGE_ENDPOINT="http://localhost:3903"
+export GARAGE_TOKEN="your-admin-token"
 make testacc
 ```

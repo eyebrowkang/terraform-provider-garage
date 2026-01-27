@@ -164,9 +164,9 @@ func (r *BucketResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 
-	payload := map[string]any{}
+	payload := client.CreateBucketRequest{}
 	if !plan.GlobalAlias.IsNull() && !plan.GlobalAlias.IsUnknown() {
-		payload["globalAlias"] = plan.GlobalAlias.ValueString()
+		payload.GlobalAlias = plan.GlobalAlias.ValueString()
 	}
 
 	localAliasPayload, ok := buildLocalAliasPayload(ctx, plan.LocalAlias, &resp.Diagnostics)
@@ -174,7 +174,7 @@ func (r *BucketResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 	if ok {
-		payload["localAlias"] = localAliasPayload
+		payload.LocalAlias = localAliasPayload
 	}
 
 	result, err := r.client.CreateBucket(ctx, payload)
@@ -296,7 +296,7 @@ func (r *BucketResource) ImportState(ctx context.Context, req resource.ImportSta
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-func buildLocalAliasPayload(ctx context.Context, obj types.Object, diags *diag.Diagnostics) (map[string]any, bool) {
+func buildLocalAliasPayload(ctx context.Context, obj types.Object, diags *diag.Diagnostics) (*client.CreateBucketLocalAlias, bool) {
 	if obj.IsNull() || obj.IsUnknown() {
 		return nil, false
 	}
@@ -312,9 +312,9 @@ func buildLocalAliasPayload(ctx context.Context, obj types.Object, diags *diag.D
 		return nil, false
 	}
 
-	payload := map[string]any{
-		"accessKeyId": localAlias.AccessKeyID.ValueString(),
-		"alias":       localAlias.Alias.ValueString(),
+	payload := &client.CreateBucketLocalAlias{
+		AccessKeyID: localAlias.AccessKeyID.ValueString(),
+		Alias:       localAlias.Alias.ValueString(),
 	}
 
 	if !localAlias.Permissions.IsNull() && !localAlias.Permissions.IsUnknown() {
@@ -323,14 +323,14 @@ func buildLocalAliasPayload(ctx context.Context, obj types.Object, diags *diag.D
 			return nil, false
 		}
 		if ok {
-			payload["allow"] = permPayload
+			payload.Allow = permPayload
 		}
 	}
 
 	return payload, true
 }
 
-func buildPermissionsPayload(ctx context.Context, obj types.Object, diags *diag.Diagnostics) (map[string]any, bool) {
+func buildPermissionsPayload(ctx context.Context, obj types.Object, diags *diag.Diagnostics) (*client.BucketKeyPerm, bool) {
 	if obj.IsNull() || obj.IsUnknown() {
 		return nil, false
 	}
@@ -341,18 +341,25 @@ func buildPermissionsPayload(ctx context.Context, obj types.Object, diags *diag.
 		return nil, false
 	}
 
-	payload := map[string]any{}
+	payload := &client.BucketKeyPerm{}
+	hasValues := false
 	if !perm.Owner.IsNull() && !perm.Owner.IsUnknown() {
-		payload["owner"] = perm.Owner.ValueBool()
+		v := perm.Owner.ValueBool()
+		payload.Owner = &v
+		hasValues = true
 	}
 	if !perm.Read.IsNull() && !perm.Read.IsUnknown() {
-		payload["read"] = perm.Read.ValueBool()
+		v := perm.Read.ValueBool()
+		payload.Read = &v
+		hasValues = true
 	}
 	if !perm.Write.IsNull() && !perm.Write.IsUnknown() {
-		payload["write"] = perm.Write.ValueBool()
+		v := perm.Write.ValueBool()
+		payload.Write = &v
+		hasValues = true
 	}
 
-	if len(payload) == 0 {
+	if !hasValues {
 		return nil, false
 	}
 	return payload, true
@@ -396,50 +403,55 @@ func bucketStateFromInfo(ctx context.Context, previous BucketResourceModel, info
 	return state, diags
 }
 
-func buildBucketUpdatePayload(ctx context.Context, plan BucketResourceModel, state BucketResourceModel, diags *diag.Diagnostics) (map[string]any, bool) {
-	payload := map[string]any{}
+func buildBucketUpdatePayload(ctx context.Context, plan BucketResourceModel, state BucketResourceModel, diags *diag.Diagnostics) (client.UpdateBucketRequest, bool) {
+	payload := client.UpdateBucketRequest{}
+	hasChanges := false
 
 	if shouldUpdateQuotas(plan.Quotas, state.Quotas) {
 		if plan.Quotas.IsNull() {
-			payload["quotas"] = map[string]any{"maxSize": nil, "maxObjects": nil}
+			payload.Quotas = &client.UpdateBucketQuotas{MaxSize: nil, MaxObjects: nil}
+			hasChanges = true
 		} else if !plan.Quotas.IsUnknown() {
 			var quotas BucketQuotasModel
 			*diags = append(*diags, objectToStruct(ctx, plan.Quotas, &quotas)...)
 			if diags.HasError() {
-				return nil, false
+				return payload, false
 			}
 			if err := validateBucketQuotas(quotas, diags); err {
-				return nil, false
+				return payload, false
 			}
-			payload["quotas"] = map[string]any{
-				"maxSize":    int64ValueOrNil(quotas.MaxSize),
-				"maxObjects": int64ValueOrNil(quotas.MaxObjects),
+			payload.Quotas = &client.UpdateBucketQuotas{
+				MaxSize:    int64ValueOrNil(quotas.MaxSize),
+				MaxObjects: int64ValueOrNil(quotas.MaxObjects),
 			}
+			hasChanges = true
 		}
 	}
 
 	if shouldUpdateWebsite(plan.Website, state.Website) {
 		if plan.Website.IsNull() {
-			payload["websiteAccess"] = map[string]any{"enabled": false}
+			payload.WebsiteAccess = &client.UpdateBucketWebsite{Enabled: false}
+			hasChanges = true
 		} else if !plan.Website.IsUnknown() {
 			var website BucketWebsiteModel
 			*diags = append(*diags, objectToStruct(ctx, plan.Website, &website)...)
 			if diags.HasError() {
-				return nil, false
+				return payload, false
 			}
 			if err := validateBucketWebsite(website, diags); err {
-				return nil, false
+				return payload, false
 			}
-			payload["websiteAccess"] = map[string]any{
-				"enabled":       website.Enabled.ValueBool(),
-				"indexDocument": stringValueOrNil(website.IndexDocument),
-				"errorDocument": stringValueOrNil(website.ErrorDocument),
+			payload.WebsiteAccess = &client.UpdateBucketWebsite{
+				Enabled:       website.Enabled.ValueBool(),
+				IndexDocument: stringValueOrNil(website.IndexDocument),
+				ErrorDocument: stringValueOrNil(website.ErrorDocument),
 			}
+			hasChanges = true
 		}
 	}
 
-	if len(payload) == 0 {
-		return nil, false
+	if !hasChanges {
+		return payload, false
 	}
 	return payload, true
 }
@@ -450,46 +462,46 @@ func validateBucketQuotas(quotas BucketQuotasModel, diags *diag.Diagnostics) boo
 
 	if maxSize.IsUnknown() || maxObjects.IsUnknown() {
 		diags.AddError("Invalid quotas", "max_size and max_objects must both be known or omitted.")
-		return false
+		return true
 	}
 
 	if maxSize.IsNull() && maxObjects.IsNull() {
-		return true
+		return false
 	}
 
 	if maxSize.IsNull() || maxObjects.IsNull() {
 		diags.AddError("Invalid quotas", "max_size and max_objects must both be set, or both be null to clear quotas.")
-		return false
+		return true
 	}
 
-	return true
+	return false
 }
 
 func validateBucketWebsite(website BucketWebsiteModel, diags *diag.Diagnostics) bool {
 	if website.Enabled.IsUnknown() || website.Enabled.IsNull() {
 		diags.AddError("Invalid website", "website.enabled must be set.")
-		return false
+		return true
 	}
 
 	enabled := website.Enabled.ValueBool()
 	if enabled {
 		if website.IndexDocument.IsNull() || website.IndexDocument.IsUnknown() {
 			diags.AddError("Invalid website", "website.index_document must be set when enabled is true.")
-			return false
+			return true
 		}
-		return true
+		return false
 	}
 
 	if !website.IndexDocument.IsNull() && !website.IndexDocument.IsUnknown() {
 		diags.AddError("Invalid website", "website.index_document must be null when enabled is false.")
-		return false
+		return true
 	}
 	if !website.ErrorDocument.IsNull() && !website.ErrorDocument.IsUnknown() {
 		diags.AddError("Invalid website", "website.error_document must be null when enabled is false.")
-		return false
+		return true
 	}
 
-	return true
+	return false
 }
 
 func shouldUpdateQuotas(plan types.Object, state types.Object) bool {

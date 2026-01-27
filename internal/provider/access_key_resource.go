@@ -9,12 +9,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/eyebrowkang/terraform-provider-garage/internal/client"
@@ -67,6 +69,11 @@ func (r *AccessKeyResource) Schema(ctx context.Context, req resource.SchemaReque
 			"expiration": schema.StringAttribute{
 				MarkdownDescription: "RFC3339 expiration timestamp.",
 				Optional:            true,
+				Validators: []validator.String{
+					stringvalidator.ConflictsWith(
+						path.MatchRoot("never_expires"),
+					),
+				},
 			},
 			"never_expires": schema.BoolAttribute{
 				MarkdownDescription: "Set the access key to never expire.",
@@ -126,21 +133,21 @@ func (r *AccessKeyResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	payload := map[string]any{}
+	payload := client.CreateKeyRequest{}
 	if !plan.Name.IsNull() && !plan.Name.IsUnknown() {
-		payload["name"] = plan.Name.ValueString()
+		payload.Name = plan.Name.ValueString()
 	}
 	if !plan.Expiration.IsNull() && !plan.Expiration.IsUnknown() {
-		payload["expiration"] = plan.Expiration.ValueString()
+		payload.Expiration = plan.Expiration.ValueString()
 	}
 	if !plan.NeverExpires.IsNull() && !plan.NeverExpires.IsUnknown() && plan.NeverExpires.ValueBool() {
-		payload["neverExpires"] = true
+		payload.NeverExpires = true
 	}
 	if !plan.CreateBucket.IsNull() && !plan.CreateBucket.IsUnknown() {
 		if plan.CreateBucket.ValueBool() {
-			payload["allow"] = map[string]bool{"createBucket": true}
+			payload.Allow = &client.KeyPerm{CreateBucket: true}
 		} else {
-			payload["deny"] = map[string]bool{"createBucket": true}
+			payload.Deny = &client.KeyPerm{CreateBucket: true}
 		}
 	}
 
@@ -216,37 +223,35 @@ func (r *AccessKeyResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 
-	payload := map[string]any{}
+	payload := client.UpdateKeyRequest{}
+	hasChanges := false
 	if !plan.Name.Equal(state.Name) {
-		if plan.Name.IsNull() || plan.Name.IsUnknown() {
-			payload["name"] = nil
-		} else {
-			payload["name"] = plan.Name.ValueString()
-		}
+		hasChanges = true
+		payload.Name = stringValueOrNil(plan.Name)
 	}
 	if !plan.Expiration.Equal(state.Expiration) {
-		if plan.Expiration.IsNull() || plan.Expiration.IsUnknown() {
-			payload["expiration"] = nil
-		} else {
-			payload["expiration"] = plan.Expiration.ValueString()
-		}
+		hasChanges = true
+		payload.Expiration = stringValueOrNil(plan.Expiration)
 	}
 	if !plan.NeverExpires.Equal(state.NeverExpires) {
 		if !plan.NeverExpires.IsNull() && !plan.NeverExpires.IsUnknown() {
-			payload["neverExpires"] = plan.NeverExpires.ValueBool()
+			hasChanges = true
+			v := plan.NeverExpires.ValueBool()
+			payload.NeverExpires = &v
 		}
 	}
 	if !plan.CreateBucket.Equal(state.CreateBucket) {
 		if !plan.CreateBucket.IsNull() && !plan.CreateBucket.IsUnknown() {
+			hasChanges = true
 			if plan.CreateBucket.ValueBool() {
-				payload["allow"] = map[string]bool{"createBucket": true}
+				payload.Allow = &client.KeyPerm{CreateBucket: true}
 			} else {
-				payload["deny"] = map[string]bool{"createBucket": true}
+				payload.Deny = &client.KeyPerm{CreateBucket: true}
 			}
 		}
 	}
 
-	if len(payload) == 0 {
+	if !hasChanges {
 		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		return
 	}

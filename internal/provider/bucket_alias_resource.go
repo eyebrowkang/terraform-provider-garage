@@ -9,12 +9,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/eyebrowkang/terraform-provider-garage/internal/client"
@@ -70,12 +72,23 @@ func (r *BucketAliasResource) Schema(ctx context.Context, req resource.SchemaReq
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.ExactlyOneOf(
+						path.MatchRoot("global_alias"),
+						path.MatchRoot("local_alias"),
+					),
+				},
 			},
 			"local_alias": schema.StringAttribute{
 				MarkdownDescription: "Local alias value.",
 				Optional:            true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
+				},
+				Validators: []validator.String{
+					stringvalidator.AlsoRequires(
+						path.MatchRoot("access_key_id"),
+					),
 				},
 			},
 			"access_key_id": schema.StringAttribute{
@@ -162,41 +175,7 @@ func (r *BucketAliasResource) Read(ctx context.Context, req resource.ReadRequest
 }
 
 func (r *BucketAliasResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan BucketAliasResourceModel
-	var state BucketAliasResourceModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	payload, _ := buildBucketAliasPayload(state, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	_, err := r.client.RemoveBucketAlias(ctx, payload)
-	if err != nil {
-		var apiErr *client.APIError
-		if !errors.As(err, &apiErr) || apiErr.StatusCode != 404 {
-			resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to remove bucket alias: %s", err))
-			return
-		}
-	}
-
-	payload, aliasID := buildBucketAliasPayload(plan, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	_, err = r.client.AddBucketAlias(ctx, payload)
-	if err != nil {
-		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to update bucket alias: %s", err))
-		return
-	}
-
-	plan.ID = types.StringValue(aliasID)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.AddError("Update not supported", "All attributes require replacement; update should never be called.")
 }
 
 func (r *BucketAliasResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -244,7 +223,7 @@ func (r *BucketAliasResource) ImportState(ctx context.Context, req resource.Impo
 	resp.Diagnostics.AddError("Invalid import ID", "Expected format global:bucket_id:alias or local:bucket_id:access_key_id:alias.")
 }
 
-func buildBucketAliasPayload(model BucketAliasResourceModel, diags *diag.Diagnostics) (map[string]any, string) {
+func buildBucketAliasPayload(model BucketAliasResourceModel, diags *diag.Diagnostics) (any, string) {
 	bucketID := stringValueOrEmpty(model.BucketID)
 	globalAlias := stringValueOrEmpty(model.GlobalAlias)
 	localAlias := stringValueOrEmpty(model.LocalAlias)
@@ -264,14 +243,19 @@ func buildBucketAliasPayload(model BucketAliasResourceModel, diags *diag.Diagnos
 		return nil, ""
 	}
 
-	payload := map[string]any{"bucketId": bucketID}
 	if globalAlias != "" {
-		payload["globalAlias"] = globalAlias
+		payload := client.BucketAliasGlobalRequest{
+			BucketID:    bucketID,
+			GlobalAlias: globalAlias,
+		}
 		return payload, fmt.Sprintf("global:%s:%s", bucketID, globalAlias)
 	}
 
-	payload["localAlias"] = localAlias
-	payload["accessKeyId"] = accessKeyID
+	payload := client.BucketAliasLocalRequest{
+		BucketID:    bucketID,
+		AccessKeyID: accessKeyID,
+		LocalAlias:  localAlias,
+	}
 	return payload, fmt.Sprintf("local:%s:%s:%s", bucketID, accessKeyID, localAlias)
 }
 

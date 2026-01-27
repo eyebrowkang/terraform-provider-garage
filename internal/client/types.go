@@ -55,6 +55,76 @@ type BucketKeyInfo struct {
 	BucketLocalAliases []string      `json:"bucketLocalAliases"`
 }
 
+// CreateKeyRequest is the request body for CreateKey.
+type CreateKeyRequest struct {
+	Name         string   `json:"name,omitempty"`
+	Expiration   string   `json:"expiration,omitempty"`
+	NeverExpires bool     `json:"neverExpires,omitempty"`
+	Allow        *KeyPerm `json:"allow,omitempty"`
+	Deny         *KeyPerm `json:"deny,omitempty"`
+}
+
+// UpdateKeyRequest is the request body for UpdateKey.
+type UpdateKeyRequest struct {
+	Name         *string  `json:"name,omitempty"`
+	Expiration   *string  `json:"expiration,omitempty"`
+	NeverExpires *bool    `json:"neverExpires,omitempty"`
+	Allow        *KeyPerm `json:"allow,omitempty"`
+	Deny         *KeyPerm `json:"deny,omitempty"`
+}
+
+// CreateBucketRequest is the request body for CreateBucket.
+type CreateBucketRequest struct {
+	GlobalAlias string                  `json:"globalAlias,omitempty"`
+	LocalAlias  *CreateBucketLocalAlias `json:"localAlias,omitempty"`
+}
+
+// CreateBucketLocalAlias describes a local alias for bucket creation.
+type CreateBucketLocalAlias struct {
+	AccessKeyID string         `json:"accessKeyId"`
+	Alias       string         `json:"alias"`
+	Allow       *BucketKeyPerm `json:"allow,omitempty"`
+}
+
+// UpdateBucketRequest is the request body for UpdateBucket.
+type UpdateBucketRequest struct {
+	Quotas        *UpdateBucketQuotas  `json:"quotas,omitempty"`
+	WebsiteAccess *UpdateBucketWebsite `json:"websiteAccess,omitempty"`
+}
+
+// UpdateBucketQuotas describes quota updates.
+type UpdateBucketQuotas struct {
+	MaxSize    *int64 `json:"maxSize"`
+	MaxObjects *int64 `json:"maxObjects"`
+}
+
+// UpdateBucketWebsite describes website access updates.
+type UpdateBucketWebsite struct {
+	Enabled       bool    `json:"enabled"`
+	IndexDocument *string `json:"indexDocument,omitempty"`
+	ErrorDocument *string `json:"errorDocument,omitempty"`
+}
+
+// BucketAliasGlobalRequest is the request body for global alias operations.
+type BucketAliasGlobalRequest struct {
+	BucketID    string `json:"bucketId"`
+	GlobalAlias string `json:"globalAlias"`
+}
+
+// BucketAliasLocalRequest is the request body for local alias operations.
+type BucketAliasLocalRequest struct {
+	BucketID    string `json:"bucketId"`
+	AccessKeyID string `json:"accessKeyId"`
+	LocalAlias  string `json:"localAlias"`
+}
+
+// BucketKeyPermRequest is the request body for AllowBucketKey / DenyBucketKey.
+type BucketKeyPermRequest struct {
+	BucketID    string        `json:"bucketId"`
+	AccessKeyID string        `json:"accessKeyId"`
+	Permissions BucketKeyPerm `json:"permissions"`
+}
+
 // BucketInfo is the API response for a bucket.
 type BucketInfo struct {
 	ID                             string               `json:"id"`
