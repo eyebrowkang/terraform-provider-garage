@@ -5,8 +5,10 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -63,12 +65,20 @@ func (r *AccessKeyResource) Schema(ctx context.Context, req resource.SchemaReque
 				},
 			},
 			"name": schema.StringAttribute{
-				MarkdownDescription: "Human-friendly name for the access key.",
+				MarkdownDescription: "Human-friendly name for the access key. Omit to keep the remote value; set to null to clear.",
 				Optional:            true,
+				Computed:            true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"expiration": schema.StringAttribute{
-				MarkdownDescription: "RFC3339 expiration timestamp.",
+				MarkdownDescription: "RFC3339 expiration timestamp. Omit to keep the remote value; set to null to clear. Conflicts with never_expires.",
 				Optional:            true,
+				Computed:            true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 				Validators: []validator.String{
 					stringvalidator.ConflictsWith(
 						path.MatchRoot("never_expires"),
@@ -226,12 +236,16 @@ func (r *AccessKeyResource) Update(ctx context.Context, req resource.UpdateReque
 	payload := client.UpdateKeyRequest{}
 	hasChanges := false
 	if !plan.Name.Equal(state.Name) {
-		hasChanges = true
-		payload.Name = stringValueOrNil(plan.Name)
+		if value, ok := rawStringValue(plan.Name); ok {
+			hasChanges = true
+			payload.Name = value
+		}
 	}
 	if !plan.Expiration.Equal(state.Expiration) {
-		hasChanges = true
-		payload.Expiration = stringValueOrNil(plan.Expiration)
+		if value, ok := rawStringValue(plan.Expiration); ok {
+			hasChanges = true
+			payload.Expiration = value
+		}
 	}
 	if !plan.NeverExpires.Equal(state.NeverExpires) {
 		if !plan.NeverExpires.IsNull() && !plan.NeverExpires.IsUnknown() {
@@ -320,4 +334,14 @@ func validateExpiration(expiration types.String, neverExpires types.Bool, diags 
 		return false
 	}
 	return true
+}
+
+func rawStringValue(value types.String) (json.RawMessage, bool) {
+	if value.IsUnknown() {
+		return nil, false
+	}
+	if value.IsNull() {
+		return json.RawMessage("null"), true
+	}
+	return json.RawMessage(strconv.Quote(value.ValueString())), true
 }

@@ -2,6 +2,10 @@
 
 Terraform provider for managing [Garage](https://garagehq.deuxfleurs.fr/) resources via the admin API. Garage is an open-source, self-hosted, S3-compatible distributed object storage service designed for self-hosting.
 
+## Coverage
+
+This provider currently covers a subset of the Garage admin API: access keys, buckets, bucket aliases, and bucket key permissions. Other admin endpoints (cluster, layout, node, tokens, metrics, etc.) are not exposed.
+
 ## Resources
 
 - `garage_access_key` - Manages access keys

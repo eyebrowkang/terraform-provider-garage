@@ -49,7 +49,7 @@ func (d *BucketDataSource) Metadata(ctx context.Context, req datasource.Metadata
 
 func (d *BucketDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Fetches information about a bucket.",
+		MarkdownDescription: "Fetches information about a bucket. One of bucket_id, global_alias, or search must be set.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Bucket ID.",

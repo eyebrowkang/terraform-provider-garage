@@ -165,6 +165,39 @@ func TestDoJSON_PostBody(t *testing.T) {
 	}
 }
 
+func TestUpdateKeyRequest_MarshalJSON(t *testing.T) {
+	req := UpdateKeyRequest{
+		Name:       json.RawMessage("null"),
+		Expiration: json.RawMessage(`"2025-01-01T00:00:00Z"`),
+	}
+	payload, err := json.Marshal(req)
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
+
+	var got map[string]any
+	if err := json.Unmarshal(payload, &got); err != nil {
+		t.Fatalf("failed to decode payload: %s", err)
+	}
+	if _, ok := got["name"]; !ok {
+		t.Fatal("expected name to be present")
+	}
+	if got["name"] != nil {
+		t.Fatalf("expected name to be null, got %v", got["name"])
+	}
+	if got["expiration"] != "2025-01-01T00:00:00Z" {
+		t.Fatalf("expected expiration string, got %v", got["expiration"])
+	}
+
+	emptyPayload, err := json.Marshal(UpdateKeyRequest{})
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
+	if string(emptyPayload) != "{}" {
+		t.Fatalf("expected empty payload {}, got %s", string(emptyPayload))
+	}
+}
+
 func TestGetKeyInfo(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

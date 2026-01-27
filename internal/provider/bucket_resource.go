@@ -95,7 +95,7 @@ func (r *BucketResource) Schema(ctx context.Context, req resource.SchemaRequest,
 				},
 			},
 			"quotas": schema.SingleNestedAttribute{
-				MarkdownDescription: "Bucket quotas.",
+				MarkdownDescription: "Bucket quotas. max_size and max_objects must be set together; set both to null or set quotas = null to clear.",
 				Optional:            true,
 				Computed:            true,
 				PlanModifiers: []planmodifier.Object{
@@ -107,7 +107,7 @@ func (r *BucketResource) Schema(ctx context.Context, req resource.SchemaRequest,
 				},
 			},
 			"website": schema.SingleNestedAttribute{
-				MarkdownDescription: "Bucket website configuration.",
+				MarkdownDescription: "Bucket website configuration. When enabled is true, index_document is required. When enabled is false, index_document and error_document must be null.",
 				Optional:            true,
 				Computed:            true,
 				PlanModifiers: []planmodifier.Object{

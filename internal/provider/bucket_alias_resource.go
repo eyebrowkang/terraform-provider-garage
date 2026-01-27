@@ -50,7 +50,7 @@ func (r *BucketAliasResource) Metadata(ctx context.Context, req resource.Metadat
 
 func (r *BucketAliasResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages a Garage bucket alias (global or local).",
+		MarkdownDescription: "Manages a Garage bucket alias (global or local). Exactly one of global_alias or local_alias must be set, and local_alias requires access_key_id.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,

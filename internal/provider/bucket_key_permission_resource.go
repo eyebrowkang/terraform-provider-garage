@@ -47,7 +47,7 @@ func (r *BucketKeyPermissionResource) Metadata(ctx context.Context, req resource
 
 func (r *BucketKeyPermissionResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages access key permissions on a bucket.",
+		MarkdownDescription: "Manages access key permissions on a bucket. This resource uses AllowBucketKey/DenyBucketKey semantics: true flags are allowed and false flags are denied.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,

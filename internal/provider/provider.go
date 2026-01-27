@@ -43,7 +43,7 @@ func (p *GarageProvider) Metadata(ctx context.Context, req provider.MetadataRequ
 
 func (p *GarageProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Terraform provider for the Garage admin API.",
+		MarkdownDescription: "Terraform provider for the Garage admin API. Supports access keys, buckets, bucket aliases, and bucket key permissions; other admin endpoints are not exposed.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
 				MarkdownDescription: "Garage admin API endpoint (e.g. https://garage.example.com). Can also be set with GARAGE_ENDPOINT.",

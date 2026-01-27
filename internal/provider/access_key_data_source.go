@@ -50,7 +50,7 @@ func (d *AccessKeyDataSource) Metadata(ctx context.Context, req datasource.Metad
 
 func (d *AccessKeyDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Fetches information about an access key.",
+		MarkdownDescription: "Fetches information about an access key. One of access_key_id or search must be set.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Access key ID.",

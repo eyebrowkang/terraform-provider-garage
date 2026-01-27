@@ -3,6 +3,8 @@
 
 package client
 
+import "encoding/json"
+
 // KeyPerm represents permissions on the access key (cluster-level).
 type KeyPerm struct {
 	CreateBucket bool `json:"createBucket"`
@@ -66,11 +68,11 @@ type CreateKeyRequest struct {
 
 // UpdateKeyRequest is the request body for UpdateKey.
 type UpdateKeyRequest struct {
-	Name         *string  `json:"name,omitempty"`
-	Expiration   *string  `json:"expiration,omitempty"`
-	NeverExpires *bool    `json:"neverExpires,omitempty"`
-	Allow        *KeyPerm `json:"allow,omitempty"`
-	Deny         *KeyPerm `json:"deny,omitempty"`
+	Name         json.RawMessage `json:"name,omitempty"`
+	Expiration   json.RawMessage `json:"expiration,omitempty"`
+	NeverExpires *bool           `json:"neverExpires,omitempty"`
+	Allow        *KeyPerm        `json:"allow,omitempty"`
+	Deny         *KeyPerm        `json:"deny,omitempty"`
 }
 
 // CreateBucketRequest is the request body for CreateBucket.
