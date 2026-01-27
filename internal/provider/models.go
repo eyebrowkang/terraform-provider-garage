@@ -29,11 +29,6 @@ var (
 		"read":  types.BoolType,
 		"write": types.BoolType,
 	}
-	localAliasAttrTypes = map[string]attr.Type{
-		"access_key_id": types.StringType,
-		"alias":         types.StringType,
-		"permissions":   types.ObjectType{AttrTypes: bucketPermAttrTypes},
-	}
 )
 
 type BucketQuotasModel struct {
@@ -127,33 +122,11 @@ func stringValueOrEmpty(value types.String) string {
 	return value.ValueString()
 }
 
-func boolValueOrFalse(value types.Bool) bool {
-	if value.IsNull() || value.IsUnknown() {
-		return false
-	}
-	return value.ValueBool()
-}
-
-func int64ValueOrZero(value types.Int64) int64 {
-	if value.IsNull() || value.IsUnknown() {
-		return 0
-	}
-	return value.ValueInt64()
-}
-
 func stringValueOrNil(value types.String) *string {
 	if value.IsNull() || value.IsUnknown() {
 		return nil
 	}
 	val := value.ValueString()
-	return &val
-}
-
-func boolValueOrNil(value types.Bool) *bool {
-	if value.IsNull() || value.IsUnknown() {
-		return nil
-	}
-	val := value.ValueBool()
 	return &val
 }
 

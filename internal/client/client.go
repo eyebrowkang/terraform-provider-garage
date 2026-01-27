@@ -54,7 +54,11 @@ func New(cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("endpoint must include scheme, e.g. https://example.com")
 	}
 
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	baseTransport, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return nil, fmt.Errorf("default transport is %T, expected *http.Transport", http.DefaultTransport)
+	}
+	transport := baseTransport.Clone()
 	if cfg.Insecure {
 		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	}
@@ -196,10 +200,7 @@ func (c *Client) DenyBucketKey(ctx context.Context, payload map[string]any) (*Bu
 }
 
 func (c *Client) doJSON(ctx context.Context, method string, path string, query url.Values, body any, out any) error {
-	endpoint, err := c.buildURL(path, query)
-	if err != nil {
-		return err
-	}
+	endpoint := c.buildURL(path, query)
 
 	var bodyReader io.Reader
 	if body != nil {
@@ -246,7 +247,7 @@ func (c *Client) doJSON(ctx context.Context, method string, path string, query u
 	return nil
 }
 
-func (c *Client) buildURL(path string, query url.Values) (string, error) {
+func (c *Client) buildURL(path string, query url.Values) string {
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
@@ -257,11 +258,11 @@ func (c *Client) buildURL(path string, query url.Values) (string, error) {
 	if query != nil {
 		base.RawQuery = query.Encode()
 	}
-	return base.String(), nil
+	return base.String()
 }
 
 func readErrorBody(reader io.Reader) string {
-	const max = 8192
-	b, _ := io.ReadAll(io.LimitReader(reader, max))
+	const maxBodyBytes = 8192
+	b, _ := io.ReadAll(io.LimitReader(reader, maxBodyBytes))
 	return strings.TrimSpace(string(b))
 }

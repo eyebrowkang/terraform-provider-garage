@@ -73,7 +73,7 @@ func (d *BucketDataSource) Schema(ctx context.Context, req datasource.SchemaRequ
 				MarkdownDescription: "Bucket quotas.",
 				Computed:            true,
 				Attributes: map[string]schema.Attribute{
-					"max_size": schema.Int64Attribute{Computed: true},
+					"max_size":    schema.Int64Attribute{Computed: true},
 					"max_objects": schema.Int64Attribute{Computed: true},
 				},
 			},
@@ -81,7 +81,7 @@ func (d *BucketDataSource) Schema(ctx context.Context, req datasource.SchemaRequ
 				MarkdownDescription: "Bucket website configuration.",
 				Computed:            true,
 				Attributes: map[string]schema.Attribute{
-					"enabled": schema.BoolAttribute{Computed: true},
+					"enabled":        schema.BoolAttribute{Computed: true},
 					"index_document": schema.StringAttribute{Computed: true},
 					"error_document": schema.StringAttribute{Computed: true},
 				},

@@ -170,7 +170,7 @@ func (r *BucketAliasResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	payload, aliasID := buildBucketAliasPayload(state, &resp.Diagnostics)
+	payload, _ := buildBucketAliasPayload(state, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -184,7 +184,7 @@ func (r *BucketAliasResource) Update(ctx context.Context, req resource.UpdateReq
 		}
 	}
 
-	payload, aliasID = buildBucketAliasPayload(plan, &resp.Diagnostics)
+	payload, aliasID := buildBucketAliasPayload(plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
