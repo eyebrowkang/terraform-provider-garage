@@ -1,109 +1,176 @@
-// Copyright IBM Corp. 2021, 2025
+// Copyright 2025 The Garage Provider Authors
 // SPDX-License-Identifier: MPL-2.0
 
 package provider
 
 import (
 	"context"
-	"net/http"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
 
-	"github.com/hashicorp/terraform-plugin-framework/action"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
-	"github.com/hashicorp/terraform-plugin-framework/function"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/eyebrowkang/terraform-provider-garage/internal/client"
 )
 
-// Ensure ScaffoldingProvider satisfies various provider interfaces.
-var _ provider.Provider = &ScaffoldingProvider{}
-var _ provider.ProviderWithFunctions = &ScaffoldingProvider{}
-var _ provider.ProviderWithEphemeralResources = &ScaffoldingProvider{}
-var _ provider.ProviderWithActions = &ScaffoldingProvider{}
+// Ensure GarageProvider satisfies framework interfaces.
+var _ provider.Provider = &GarageProvider{}
 
-// ScaffoldingProvider defines the provider implementation.
-type ScaffoldingProvider struct {
-	// version is set to the provider version on release, "dev" when the
-	// provider is built and ran locally, and "test" when running acceptance
-	// testing.
+// GarageProvider defines the provider implementation.
+type GarageProvider struct {
 	version string
 }
 
-// ScaffoldingProviderModel describes the provider data model.
-type ScaffoldingProviderModel struct {
+// GarageProviderModel describes the provider data model.
+type GarageProviderModel struct {
 	Endpoint types.String `tfsdk:"endpoint"`
+	Token    types.String `tfsdk:"token"`
+	Insecure types.Bool   `tfsdk:"insecure"`
+	Timeout  types.String `tfsdk:"timeout"`
 }
 
-func (p *ScaffoldingProvider) Metadata(ctx context.Context, req provider.MetadataRequest, resp *provider.MetadataResponse) {
-	resp.TypeName = "scaffolding"
+func (p *GarageProvider) Metadata(ctx context.Context, req provider.MetadataRequest, resp *provider.MetadataResponse) {
+	resp.TypeName = "garage"
 	resp.Version = p.version
 }
 
-func (p *ScaffoldingProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
+func (p *GarageProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
+		MarkdownDescription: "Terraform provider for the Garage admin API.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
-				MarkdownDescription: "Example provider attribute",
+				MarkdownDescription: "Garage admin API endpoint (e.g. https://garage.example.com). Can also be set with GARAGE_ENDPOINT.",
+				Optional:            true,
+			},
+			"token": schema.StringAttribute{
+				MarkdownDescription: "Garage admin API token. Can also be set with GARAGE_TOKEN.",
+				Optional:            true,
+				Sensitive:           true,
+			},
+			"insecure": schema.BoolAttribute{
+				MarkdownDescription: "Skip TLS verification. Can also be set with GARAGE_INSECURE.",
+				Optional:            true,
+			},
+			"timeout": schema.StringAttribute{
+				MarkdownDescription: "HTTP client timeout duration (e.g. 30s). Can also be set with GARAGE_TIMEOUT.",
 				Optional:            true,
 			},
 		},
 	}
 }
 
-func (p *ScaffoldingProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
-	var data ScaffoldingProviderModel
+func (p *GarageProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
+	var data GarageProviderModel
 
 	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
-
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	// Configuration values are now available.
-	// if data.Endpoint.IsNull() { /* ... */ }
+	endpoint := strings.TrimSpace(envOrValue(data.Endpoint, "GARAGE_ENDPOINT"))
+	token := strings.TrimSpace(envOrValue(data.Token, "GARAGE_TOKEN"))
+	insecure := boolEnvOrValue(data.Insecure, "GARAGE_INSECURE")
+	timeout := durationEnvOrValue(data.Timeout, "GARAGE_TIMEOUT", resp)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
-	// Example client configuration for data sources and resources
-	client := http.DefaultClient
-	resp.DataSourceData = client
-	resp.ResourceData = client
+	if endpoint == "" {
+		resp.Diagnostics.AddError("Missing Garage endpoint", "The provider requires an endpoint. Set endpoint in the provider configuration or GARAGE_ENDPOINT.")
+		return
+	}
+	if token == "" {
+		resp.Diagnostics.AddError("Missing Garage token", "The provider requires an admin token. Set token in the provider configuration or GARAGE_TOKEN.")
+		return
+	}
+
+	clientCfg := client.Config{
+		Endpoint:  endpoint,
+		Token:     token,
+		Insecure:  insecure,
+		Timeout:   timeout,
+		UserAgent: fmt.Sprintf("terraform-provider-garage/%s", p.version),
+	}
+
+	apiClient, err := client.New(clientCfg)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to create API client", err.Error())
+		return
+	}
+
+	resp.DataSourceData = apiClient
+	resp.ResourceData = apiClient
 }
 
-func (p *ScaffoldingProvider) Resources(ctx context.Context) []func() resource.Resource {
+func (p *GarageProvider) Resources(ctx context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
-		NewExampleResource,
+		NewAccessKeyResource,
+		NewBucketResource,
+		NewBucketAliasResource,
+		NewBucketKeyPermissionResource,
 	}
 }
 
-func (p *ScaffoldingProvider) EphemeralResources(ctx context.Context) []func() ephemeral.EphemeralResource {
-	return []func() ephemeral.EphemeralResource{
-		NewExampleEphemeralResource,
-	}
-}
-
-func (p *ScaffoldingProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
+func (p *GarageProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
-		NewExampleDataSource,
-	}
-}
-
-func (p *ScaffoldingProvider) Functions(ctx context.Context) []func() function.Function {
-	return []func() function.Function{
-		NewExampleFunction,
-	}
-}
-
-func (p *ScaffoldingProvider) Actions(ctx context.Context) []func() action.Action {
-	return []func() action.Action{
-		NewExampleAction,
+		NewAccessKeyDataSource,
+		NewBucketDataSource,
 	}
 }
 
 func New(version string) func() provider.Provider {
 	return func() provider.Provider {
-		return &ScaffoldingProvider{
-			version: version,
-		}
+		return &GarageProvider{version: version}
 	}
+}
+
+func envOrValue(value types.String, envKey string) string {
+	if !value.IsNull() && !value.IsUnknown() {
+		return value.ValueString()
+	}
+	return os.Getenv(envKey)
+}
+
+func boolEnvOrValue(value types.Bool, envKey string) bool {
+	if !value.IsNull() && !value.IsUnknown() {
+		return value.ValueBool()
+	}
+	env := strings.TrimSpace(os.Getenv(envKey))
+	if env == "" {
+		return false
+	}
+	parsed, err := strconv.ParseBool(env)
+	if err != nil {
+		return false
+	}
+	return parsed
+}
+
+func durationEnvOrValue(value types.String, envKey string, resp *provider.ConfigureResponse) time.Duration {
+	if !value.IsNull() && !value.IsUnknown() {
+		duration, err := time.ParseDuration(value.ValueString())
+		if err != nil {
+			resp.Diagnostics.AddError("Invalid timeout", fmt.Sprintf("timeout must be a valid duration: %s", err))
+			return 0
+		}
+		return duration
+	}
+
+	env := strings.TrimSpace(os.Getenv(envKey))
+	if env == "" {
+		return 0
+	}
+	duration, err := time.ParseDuration(env)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid timeout", fmt.Sprintf("GARAGE_TIMEOUT must be a valid duration: %s", err))
+		return 0
+	}
+	return duration
 }
